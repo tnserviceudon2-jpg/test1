@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>โปรแกรมบัญชี – ธุรกิจรับจำนำ (เวอร์ชันไฟล์เดียว)</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    :root{--bg:#ffffff;--fg:#111827;--muted:#6b7280;--card:#ffffff;--border:#e5e7eb}
+    body{background:var(--bg);color:var(--fg)}
+    .card{background:var(--card);border:1px solid var(--border)}
+    .form-control,.form-select{background:#ffffff;border-color:#d1d5db;color:#111827}
+    .form-control:focus,.form-select:focus{border-color:#2563eb;box-shadow:none}
+    .table{color:#111827}
+    .table thead th{border-bottom:2px solid var(--border)}
+    .table td,.table th{border-color:var(--border)}
+    .badge-soft{background:#f3f4f6;border:1px solid #e5e7eb;color:#374151}
+    .text-muted{color:var(--muted) !important}
+    .link{color:#1d4ed8}
+    .btn-outline-light{color:#111827;border-color:#d1d5db}
+  </style>
+</head>
+<body>
+<div class="container py-4">
+  <div class="mb-4">
+    <h1 class="h3 mb-1">โปรแกรมบัญชี – ธุรกิจรับจำนำ</h1>
+    <div class="text-muted">เวอร์ชันไฟล์เดียว • เก็บข้อมูลในเบราว์เซอร์ (IndexedDB) • ส่งออก CSV/JSON ได้</div>
+  </div>
+
+  <nav class="mb-3">
+    <div class="btn-group flex-wrap">
+      <button class="btn btn-outline-primary menu-btn" data-section="general">1) ระบบบัญชีทั่วไป</button>
+      <button class="btn btn-outline-primary menu-btn" data-section="balance">2) งบดุล</button>
+      <button class="btn btn-outline-primary menu-btn" data-section="pl">3) งบกำไรขาดทุน</button>
+      <button class="btn btn-outline-primary menu-btn" data-section="t">4) สมุดบัญชีแยกประเภท (T-Account)</button>
+      <button class="btn btn-primary menu-btn" data-section="pawn">5) ระบบรับจำนำ</button>
+    </div>
+  </nav>
+
+  <!-- SECTION: ระบบบัญชีทั่วไป -->
+  <div id="section-general" style="display:none;">
+    <div class="row g-3">
+      <div class="col-lg-5">
+        <div class="card p-3 h-100">
+          <h2 class="h5">บันทึกสมุดรายวัน (ทั่วไป)</h2>
+          <form id="formManual" class="mt-2">
+            <div class="row g-2">
+              <div class="col-6">
+                <label class="form-label">วันที่</label>
+                <input type="date" class="form-control" name="date" required>
+              </div>
+              <div class="col-6">
+                <label class="form-label">รายการ</label>
+                <input class="form-control" name="memo" placeholder="เช่น ค่าบริการ, ซื้ออุปกรณ์" required>
+              </div>
+            </div>
+            <div class="row g-2 mt-1">
+              <div class="col-6">
+                <label class="form-label">เดบิตบัญชี</label>
+                <input class="form-control" name="debitAcc" placeholder="เช่น เงินสด, ค่าเช่า" required>
+              </div>
+              <div class="col-6">
+                <label class="form-label">จำนวนเดบิต</label>
+                <input type="number" step="0.01" min="0" class="form-control" name="debitAmt" required>
+              </div>
+            </div>
+            <div class="row g-2 mt-1">
+              <div class="col-6">
+                <label class="form-label">เครดิตบัญชี</label>
+                <input class="form-control" name="creditAcc" placeholder="เช่น รายได้, เจ้าหนี้" required>
+              </div>
+              <div class="col-6">
+                <label class="form-label">จำนวนเครดิต</label>
+                <input type="number" step="0.01" min="0" class="form-control" name="creditAmt" required>
+              </div>
+            </div>
+            <div class="d-grid mt-3">
+              <button class="btn btn-primary" type="submit">บันทึก</button>
+            </div>
+          </form>
+        </div>
+      </div>
+      <div class="col-lg-7">
+        <div class="card p-3 h-100">
+          <div class="d-flex align-items-center justify-content-between">
+            <h2 class="h5 mb-0">สมุดรายวัน</h2>
+            <button class="btn btn-sm btn-outline-secondary" id="exportLedger2">ส่งออก CSV</button>
+          </div>
+          <div class="table-responsive mt-2">
+            <table class="table table-sm align-middle" id="tblLedger2">
+              <thead>
+                <tr>
+                  <th>วันที่</th>
+                  <th>รายการ</th>
+                  <th>เดบิตบัญชี</th>
+                  <th class="text-end">เดบิต</th>
+                  <th>เครดิตบัญชี</th>
+                  <th class="text-end">เครดิต</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+              <tfoot>
+                <tr>
+                  <th colspan="3" class="text-end">รวม</th>
+                  <th class="text-end" id="sumDebit2">0.00</th>
+                  <th class="text-end">&nbsp;</th>
+                  <th class="text-end" id="sumCredit2">0.00</th>
+                </tr>
+                <tr>
+                  <th colspan="5" class="text-end">ตรวจสอบ (เดบิต − เครดิต)</th>
+                  <th class="text-end" id="chkBalance2">0.00</th>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SECTION: งบดุล -->
+  <div id="section-balance" style="display:none;">
+    <div class="card p-3">
+      <div class="d-flex justify-content-between align-items-center">
+        <h2 class="h5 mb-0">งบดุล (Balance Sheet)</h2>
+        <div class="d-flex gap-2">
+          <input type="date" id="bsDate" class="form-control form-control-sm" style="max-width:180px" />
+          <button class="btn btn-sm btn-primary" id="btnComputeBS">คำนวณงบดุล</button>
+        </div>
+      </div>
+      <div class="row mt-2 g-3">
+        <div class="col-md-6">
+          <div class="h6">สินทรัพย์ (Assets)</div>
+          <table class="table table-sm" id="tblAssets"><tbody></tbody><tfoot><tr><th>รวมสินทรัพย์</th><th class="text-end" id="sumAssets">0.00</th></tr></tfoot></table>
+        </div>
+        <div class="col-md-6">
+          <div class="h6">หนี้สินและทุน (Liabilities & Equity)</div>
+          <table class="table table-sm" id="tblLiabEq"><tbody></tbody><tfoot><tr><th>รวม หนี้สิน+ทุน</th><th class="text-end" id="sumLiabEq">0.00</th></tr></tfoot></table>
+        </div>
+      </div>
+      <div class="mt-2">
+        <div>ตรวจสอบสมดุล: <span id="bsCheck">0.00</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SECTION: งบกำไรขาดทุน -->
+  <div id="section-pl" style="display:none;">
+    <div class="card p-3">
+      <div class="d-flex justify-content-between align-items-center">
+        <h2 class="h5 mb-0">งบกำไรขาดทุน (Profit & Loss)</h2>
+        <div class="d-flex gap-2">
+          <input type="date" id="plFrom" class="form-control form-control-sm" style="max-width:180px" placeholder="จาก" />
+          <input type="date" id="plTo" class="form-control form-control-sm" style="max-width:180px" placeholder="ถึง" />
+          <button class="btn btn-sm btn-primary" id="btnComputePL">คำนวณงบกำไรขาดทุน</button>
+        </div>
+      </div>
+      <div class="row mt-2 g-3">
+        <div class="col-md-6">
+          <div class="h6">รายได้ (Revenue)</div>
+          <table class="table table-sm" id="tblPLRev"><tbody></tbody><tfoot><tr><th>รวมรายได้</th><th class="text-end" id="sumPLRev">0.00</th></tr></tfoot></table>
+        </div>
+        <div class="col-md-6">
+          <div class="h6">ค่าใช้จ่าย (Expenses)</div>
+          <table class="table table-sm" id="tblPLExp"><tbody></tbody><tfoot><tr><th>รวมค่าใช้จ่าย</th><th class="text-end" id="sumPLExp">0.00</th></tr></tfoot></table>
+        </div>
+      </div>
+      <div class="mt-2">
+        <div>กำไรสุทธิ: <span id="plNet">0.00</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SECTION: สมุดบัญชีแยกประเภท (T-Account) -->
+  <div id="section-t" style="display:none;">
+    <div class="card p-3">
+      <div class="d-flex justify-content-between align-items-center">
+        <h2 class="h5 mb-0">สมุดบัญชีแยกประเภท (T-Account)</h2>
+        <div class="d-flex gap-2 align-items-center flex-wrap">
+          <input list="accList" id="tAcc" class="form-control form-control-sm" style="max-width:260px" placeholder="พิมพ์ชื่อบัญชี เช่น เงินสด/ธนาคาร" />
+          <datalist id="accList"></datalist>
+          <input type="date" id="tFrom" class="form-control form-control-sm" style="max-width:160px" />
+          <input type="date" id="tTo" class="form-control form-control-sm" style="max-width:160px" />
+          <button class="btn btn-sm btn-primary" id="btnRenderT">แสดงบัญชี</button>
+        </div>
+      </div>
+      <div class="table-responsive mt-3">
+        <table class="table table-sm" id="tblT">
+          <thead>
+            <tr>
+              <th style="width:15%">วันที่</th>
+              <th style="width:35%">รายละเอียด</th>
+              <th class="text-end" style="width:25%">เดบิต</th>
+              <th class="text-end" style="width:25%">เครดิต</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+          <tfoot>
+            <tr>
+              <th colspan="2" class="text-end">รวม</th>
+              <th class="text-end" id="tSumD">0.00</th>
+              <th class="text-end" id="tSumC">0.00</th>
+            </tr>
+            <tr>
+              <th colspan="3" class="text-end">ยอดคงเหลือ (เดบิต−เครดิต)</th>
+              <th class="text-end" id="tBalance">0.00</th>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- SECTION: ระบบรับจำนำ (เดิม) -->
+  <div id="section-pawn">
+  <div class="row g-3">
+    <div class="col-lg-4">
+      <div class="card p-3 h-100">
+        <h2 class="h5">สร้างสัญญาจำนำ</h2>
+        <form id="formPawn" class="mt-2">
+          <div class="mb-2">
+            <label class="form-label">ชื่อลูกค้า</label>
+            <input class="form-control" name="customer" required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label">รายการทรัพย์</label>
+            <input class="form-control" name="item" placeholder="เช่น iPhone 13, กล้อง Fuji ฯลฯ" required>
+          </div>
+          <div class="row g-2">
+            <div class="col-6">
+              <label class="form-label">เงินต้น (บาท)</label>
+              <input type="number" min="0" step="0.01" class="form-control" name="principal" required>
+            </div>
+            <div class="col-6">
+              <label class="form-label">ดอกเบี้ย % ต่อเดือน</label>
+              <input type="number" min="0" step="0.01" class="form-control" name="rate" value="2.5" required>
+            </div>
+          </div>
+          <div class="row g-2 mt-1">
+            <div class="col-6">
+              <label class="form-label">วันที่รับจำนำ</label>
+              <input type="date" class="form-control" name="startDate" required>
+            </div>
+            <div class="col-6">
+              <label class="form-label">กำหนดไถ่ถอน (วัน)</label>
+              <input type="number" min="1" class="form-control" name="termDays" value="30" required>
+            </div>
+          </div>
+          <div class="d-grid mt-3">
+            <button class="btn btn-primary" type="submit">บันทึกสัญญาจำนำ</button>
+          </div>
+        </form>
+        <div class="small text-muted mt-2">ระบบจะสร้างรายการบัญชี: เดบิตลูกหนี้เงินกู้ / เครดิตเงินสด</div>
+      </div>
+    </div>
+
+    <div class="col-lg-8">
+      <!-- การตั้งค่าแจ้งเตือนครบกำหนด -->
+      <div class="card p-3 mb-3">
+        <h2 class="h5 mb-2">การแจ้งเตือนวันครบกำหนด</h2>
+        <div class="row g-2 align-items-end">
+          <div class="col-sm-4">
+            <label class="form-label">แจ้งเตือนล่วงหน้า (วัน)</label>
+            <input type="number" min="0" class="form-control" id="remDays" value="3">
+          </div>
+          <div class="col-sm-8 d-flex gap-2 flex-wrap">
+            <button class="btn btn-primary" id="saveRemCfg">บันทึกการตั้งค่า</button>
+            <button class="btn btn-outline-secondary" id="enableNotif">เปิดการแจ้งเตือนของเบราว์เซอร์</button>
+            <button class="btn btn-outline-secondary" id="testNotif">ทดสอบแจ้งเตือน</button>
+            <span class="text-muted" id="notifStatus">สถานะ: ยังไม่เปิด</span>
+          </div>
+        </div>
+        <div class="mt-3">
+          <div class="small text-muted">ระบบจะเตือนสัญญาที่กำลังจะครบกำหนดภายในช่วงวันที่กำหนด และสัญญาที่เกินกำหนด</div>
+        </div>
+      </div>
+
+      <!-- สัญญาใกล้ครบกำหนด -->
+      <div class="card p-3 mb-3" id="duePanel" style="display:none;">
+        <h2 class="h5 mb-2">สัญญาใกล้ครบกำหนด/เกินกำหนด</h2>
+        <ul class="mb-0" id="dueList"></ul>
+      </div>
+      <div class="card p-3 mb-3">
+        <div class="d-flex align-items-center justify-content-between">
+          <h2 class="h5 mb-0">รายการจำนำ</h2>
+          <div class="d-flex gap-2">
+            <button class="btn btn-sm btn-outline-light" id="exportCSV">ส่งออก CSV</button>
+            <button class="btn btn-sm btn-outline-light" id="exportJSON">ส่งออก JSON</button>
+            <button class="btn btn-sm btn-danger" id="wipeAll">ล้างข้อมูล</button>
+          </div>
+        </div>
+        <div class="table-responsive mt-2">
+          <table class="table table-sm align-middle" id="tblTickets">
+            <thead>
+              <tr>
+                <th>เลขที่</th>
+                <th>ลูกค้า</th>
+                <th>ทรัพย์</th>
+                <th class="text-end">เงินต้น</th>
+                <th>สถานะ</th>
+                <th>รับจำนำ</th>
+                <th>ครบกำหนด</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card p-3">
+        <div class="d-flex align-items-center justify-content-between">
+          <h2 class="h5 mb-0">สมุดรายวัน (อัตโนมัติ)</h2>
+          <button class="btn btn-sm btn-outline-light" id="exportLedger">ส่งออก CSV</button>
+        </div>
+        <div class="table-responsive mt-2">
+          <table class="table table-sm align-middle" id="tblLedger">
+            <thead>
+              <tr>
+                <th>วันที่</th>
+                <th>รายการ</th>
+                <th>เดบิตบัญชี</th>
+                <th class="text-end">เดบิต</th>
+                <th>เครดิตบัญชี</th>
+                <th class="text-end">เครดิต</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+            <tfoot>
+              <tr>
+                <th colspan="3" class="text-end">รวม</th>
+                <th class="text-end" id="sumDebit">0.00</th>
+                <th class="text-end">&nbsp;</th>
+                <th class="text-end" id="sumCredit">0.00</th>
+              </tr>
+              <tr>
+                <th colspan="5" class="text-end">ตรวจสอบ (เดบิต − เครดิต)</th>
+                <th class="text-end" id="chkBalance">0.00</th>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal การทำรายการกับสัญญา -->
+  <div class="modal fade" id="modalAction" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content" style="background:#0b1220;color:#e5e7eb">
+        <div class="modal-header">
+          <h5 class="modal-title">ทำรายการ</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div id="actionBody"></div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" data-bs-dismiss="modal">ปิด</button>
+          <button class="btn btn-primary" id="btnActionSubmit">ยืนยัน</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// ===== Utility =====
+const dbName = 'pawnshop-db-v1';
+let db; // IndexedDB handle
+
+function fmt(n){return Number(n||0).toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function todayStr(){const d=new Date(); d.setHours(0,0,0,0); return d.toISOString().slice(0,10)}
+function addDays(dateStr,days){const d=new Date(dateStr); d.setDate(d.getDate()+Number(days)); return d.toISOString().slice(0,10)}
+function diffDays(a,b){return Math.ceil((new Date(b)-new Date(a))/(1000*60*60*24));}
+
+// ===== IndexedDB init =====
+function openDB(){return new Promise((resolve,reject)=>{
+  const req=indexedDB.open(dbName,1);
+  req.onupgradeneeded = e=>{
+    const _db=e.target.result;
+    _db.createObjectStore('tickets',{keyPath:'id',autoIncrement:true});
+    _db.createObjectStore('ledger',{keyPath:'id',autoIncrement:true});
+    _db.createObjectStore('meta',{keyPath:'key'});
+  };
+  req.onsuccess = ()=>{db=req.result; resolve()};
+  req.onerror = ()=>reject(req.error);
+})}
+
+function tx(store,mode='readonly'){return db.transaction(store,mode).objectStore(store)}
+
+// ===== Ledger helpers =====
+async function addLedger(entry){
+  await new Promise((res,rej)=>{const r=tx('ledger','readwrite').add(entry); r.onsuccess=()=>res(); r.onerror=()=>rej(r.error)});
+}
+async function listLedger(){
+  return new Promise((res,rej)=>{const store=tx('ledger');const arr=[];const r=store.openCursor();r.onsuccess=e=>{const c=e.target.result; if(c){arr.push(c.value); c.continue()} else res(arr)}; r.onerror=()=>rej(r.error)});
+}
+async function clearAll(){
+  await Promise.all(['tickets','ledger','meta'].map(s=>new Promise((res,rej)=>{const r=tx(s,'readwrite').clear(); r.onsuccess=()=>res(); r.onerror=()=>rej(r.error)})));
+}
+
+// ===== Tickets =====
+async function getMeta(key){
+  return new Promise((res,rej)=>{const r=tx('meta').get(key); r.onsuccess=()=>res(r.result?.value); r.onerror=()=>rej(r.error)});
+}
+async function setMeta(key,value){
+  return new Promise((res,rej)=>{const r=tx('meta','readwrite').put({key,value}); r.onsuccess=()=>res(); r.onerror=()=>rej(r.error)});
+}
+
+// ===== Tickets =====
+async function addTicket(t){
+  return new Promise((res,rej)=>{const r=tx('tickets','readwrite').add(t); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error)});
+}
+async function listTickets(){
+  return new Promise((res,rej)=>{const store=tx('tickets');const arr=[];const r=store.openCursor(null,'prev');r.onsuccess=e=>{const c=e.target.result; if(c){arr.push(c.value); c.continue()} else res(arr)}; r.onerror=()=>rej(r.error)});
+}
+async function updateTicket(id,patch){
+  return new Promise((res,rej)=>{const store=tx('tickets','readwrite'); const r=store.get(id); r.onsuccess=()=>{const v=r.result; Object.assign(v,patch); const w=store.put(v); w.onsuccess=()=>res(v); w.onerror=()=>rej(w.error)}; r.onerror=()=>rej(r.error)});
+}
+
+// ===== UI Render =====
+async function renderTickets(){
+  const tb=document.querySelector('#tblTickets tbody');
+  tb.innerHTML='';
+  const rows=await listTickets();
+  rows.forEach(t=>{
+    const tr=document.createElement('tr');
+    const status = t.status||'active';
+    const badge = status==='active'?'<span class="badge bg-primary">จำนำอยู่</span>': status==='redeemed'?'<span class="badge bg-success">ไถ่ถอนแล้ว</span>':'<span class="badge bg-warning">หลุดจำนำ</span>';
+    tr.innerHTML=`
+      <td>#${t.id}</td>
+      <td>${t.customer}</td>
+      <td>${t.item}</td>
+      <td class="text-end">${fmt(t.principal)}</td>
+      <td>${badge}</td>
+      <td>${t.startDate}</td>
+      <td>${t.dueDate}</td>
+      <td class="text-end">
+        <div class="btn-group btn-group-sm">
+          <button class="btn btn-outline-light" data-act="calc" data-id="${t.id}">คำนวณดอก</button>
+          <button class="btn btn-outline-light" data-act="redeem" data-id="${t.id}" ${status!=='active'?'disabled':''}>ไถ่ถอน</button>
+          <button class="btn btn-outline-light" data-act="forfeit" data-id="${t.id}" ${status!=='active'?'disabled':''}>หลุดจำนำ</button>
+          <button class="btn btn-outline-light" data-act="sell" data-id="${t.id}" ${status!=='forfeited'?'disabled':''}>ขาย</button>
+        </div>
+      </td>`;
+    tb.appendChild(tr);
+  })
+}
+
+async function renderLedger(){
+  const rows=(await listLedger()).sort((a,b)=>a.date.localeCompare(b.date));
+  // Helper to paint into any ledger table by id suffix ('','2')
+  function paint(suffix){
+    const tb=document.querySelector(`#tblLedger${suffix} tbody`);
+    if(!tb) return; tb.innerHTML='';
+    let sumD=0,sumC=0;
+    rows.forEach(r=>{
+      const tr=document.createElement('tr');
+      tr.innerHTML = `
+        <td>${r.date}</td>
+        <td>${r.memo||''}</td>
+        <td>${r.debitAcc||''}</td>
+        <td class='text-end'>${fmt(r.debit||0)}</td>
+        <td>${r.creditAcc||''}</td>
+        <td class='text-end'>${fmt(r.credit||0)}</td>`;
+      sumD += Number(r.debit||0);
+      sumC += Number(r.credit||0);
+      tb.appendChild(tr);
+    });
+    const sd = document.getElementById(`sumDebit${suffix}`);
+    const sc = document.getElementById(`sumCredit${suffix}`);
+    const chk = document.getElementById(`chkBalance${suffix}`);
+    if(sd) sd.textContent = fmt(sumD);
+    if(sc) sc.textContent = fmt(sumC);
+    if(chk) chk.textContent = fmt(sumD - sumC);
+  }
+  paint('');
+  paint('2');
+}
+
+// ===== Balance Sheet =====
+function classifyAccount(name){
+  const n = (name||'').toLowerCase();
+  const isAsset = /(เงินสด|ธนาคาร|ลูกหนี้|สินค้าหลุดจำนำ|สินทรัพย์|ดอกเบี้ยค้างรับ)/.test(n);
+  const isLiab  = /(เจ้าหนี้|ภาษี|เงินรับล่วงหน้า|ค้างจ่าย)/.test(n);
+  const isEquity= /(ทุน|กำไรสะสม|กำไร \(ขาดทุน\) สะสม|ส่วนของผู้ถือหุ้น)/.test(n);
+  const isRevenue = /(รายได้|ดอกเบี้ยรับ)/.test(n);
+  const isExpense = /(ค่า|ต้นทุน|ขาดทุน)/.test(n);
+  return {isAsset,isLiab,isEquity,isRevenue,isExpense};
+}
+
+async function computeBalanceSheet(asOf){
+  const rows=(await listLedger()).filter(r=>!asOf || r.date<=asOf);
+  const acc = {}; // balance by account: debit minus credit
+  let rev=0, exp=0;
+  function add(a, amt){ acc[a]=(acc[a]||0)+amt; }
+  for(const r of rows){
+    if(r.debit && r.debitAcc) add(r.debitAcc, Number(r.debit));
+    if(r.credit && r.creditAcc) add(r.creditAcc, -Number(r.credit));
+  }
+  const assets=[], liab=[], eq=[];
+  for(const [name,balance] of Object.entries(acc)){
+    const c = classifyAccount(name);
+    if(c.isRevenue){ rev += -Math.min(0,balance); continue; } // credits positive to revenue
+    if(c.isExpense){ exp += Math.max(0,balance); continue; }  // debits positive to expense
+    if(c.isAsset && balance!==0) assets.push([name,balance]);
+    else if(c.isLiab && balance!==0) liab.push([name,-balance]); // liabilities normally credit balances
+    else if(c.isEquity && balance!==0) eq.push([name,-balance]);  // equity credit balances
+  }
+  const netIncome = rev - exp; // add to equity
+  if(Math.abs(netIncome) > 1e-6){ eq.push(['กำไรสุทธิระหว่างงวด', netIncome]); }
+
+  // Render tables
+  function paintTable(id, rows){
+    const tb=document.querySelector(`#${id} tbody`); if(!tb) return; tb.innerHTML='';
+    let sum=0; rows.forEach(([n,val])=>{ const tr=document.createElement('tr'); tr.innerHTML=`<td>${n}</td><td class='text-end'>${fmt(val)}</td>`; tb.appendChild(tr); sum+=val; });
+    const sid = id==='tblAssets'?'sumAssets':'sumLiabEq';
+    const el=document.getElementById(sid); if(el) el.textContent=fmt(sum);
+    return sum;
+  }
+  const sumA = paintTable('tblAssets', assets);
+  const sumLE = paintTable('tblLiabEq', liab.concat(eq));
+  const chk=document.getElementById('bsCheck'); if(chk) chk.textContent = fmt(sumA - sumLE);
+}
+
+// ===== Profit & Loss =====
+async function computePL(fromDate, toDate){
+  let rows=await listLedger();
+  if(fromDate) rows = rows.filter(r=>r.date>=fromDate);
+  if(toDate) rows = rows.filter(r=>r.date<=toDate);
+  const revMap={}, expMap={};
+  for(const r of rows){
+    if(r.credit && r.creditAcc && classifyAccount(r.creditAcc).isRevenue){
+      revMap[r.creditAcc]=(revMap[r.creditAcc]||0)+Number(r.credit);
+    }
+    if(r.debit && r.debitAcc && classifyAccount(r.debitAcc).isExpense){
+      expMap[r.debitAcc]=(expMap[r.debitAcc]||0)+Number(r.debit);
+    }
+  }
+  function paint(id,map){
+    const tb=document.querySelector(`#${id} tbody`); if(!tb) return; tb.innerHTML='';
+    let sum=0; Object.entries(map).forEach(([n,v])=>{ const tr=document.createElement('tr'); tr.innerHTML=`<td>${n}</td><td class='text-end'>${fmt(v)}</td>`; tb.appendChild(tr); sum+=v; });
+    const sid = id==='tblPLRev'?'sumPLRev':'sumPLExp';
+    const el=document.getElementById(sid); if(el) el.textContent=fmt(sum); return sum;
+  }
+  const sumRev = paint('tblPLRev', revMap);
+  const sumExp = paint('tblPLExp', expMap);
+  const net = sumRev - sumExp;
+  const netEl=document.getElementById('plNet'); if(netEl) netEl.textContent = fmt(net);
+}
+
+// ===== T-Account =====
+async function listAllAccounts(){
+  const rows=await listLedger();
+  const set=new Set();
+  rows.forEach(r=>{ if(r.debitAcc) set.add(r.debitAcc); if(r.creditAcc) set.add(r.creditAcc); });
+  return Array.from(set).sort();
+}
+
+async function populateAccountList(){
+  const dl=document.getElementById('accList'); if(!dl) return; dl.innerHTML='';
+  (await listAllAccounts()).forEach(n=>{ const o=document.createElement('option'); o.value=n; dl.appendChild(o); });
+}
+
+async function renderTAccount(accName, fromDate, toDate){
+  if(!accName) return;
+  let rows=await listLedger();
+  rows = rows.filter(r=> (r.debitAcc===accName || r.creditAcc===accName) && (!fromDate || r.date>=fromDate) && (!toDate || r.date<=toDate));
+  rows.sort((a,b)=>a.date.localeCompare(b.date));
+  const tb=document.querySelector('#tblT tbody'); if(!tb) return; tb.innerHTML='';
+  let sumD=0,sumC=0;
+  rows.forEach(r=>{
+    const tr=document.createElement('tr');
+    const dAmt = r.debitAcc===accName? Number(r.debit||0): 0;
+    const cAmt = r.creditAcc===accName? Number(r.credit||0): 0;
+    tr.innerHTML = `<td>${r.date}</td><td>${r.memo||''}</td><td class='text-end'>${dAmt?fmt(dAmt):''}</td><td class='text-end'>${cAmt?fmt(cAmt):''}</td>`;
+    sumD+=dAmt; sumC+=cAmt; tb.appendChild(tr);
+  });
+  const elD=document.getElementById('tSumD'); if(elD) elD.textContent=fmt(sumD);
+  const elC=document.getElementById('tSumC'); if(elC) elC.textContent=fmt(sumC);
+  const elB=document.getElementById('tBalance'); if(elB) elB.textContent=fmt(sumD - sumC);
+}
+
+async function computeBalanceSheet(asOf){
+  const rows=(await listLedger()).filter(r=>!asOf || r.date<=asOf);
+  const acc = {}; // balance by account: debit minus credit
+  let rev=0, exp=0;
+  function add(a, amt){ acc[a]=(acc[a]||0)+amt; }
+  for(const r of rows){
+    if(r.debit && r.debitAcc) add(r.debitAcc, Number(r.debit));
+    if(r.credit && r.creditAcc) add(r.creditAcc, -Number(r.credit));
+  }
+  const assets=[], liab=[], eq=[];
+  for(const [name,balance] of Object.entries(acc)){
+    const c = classifyAccount(name);
+    if(c.isRevenue){ rev += -Math.min(0,balance); continue; } // credits positive to revenue
+    if(c.isExpense){ exp += Math.max(0,balance); continue; }  // debits positive to expense
+    if(c.isAsset && balance!==0) assets.push([name,balance]);
+    else if(c.isLiab && balance!==0) liab.push([name,-balance]); // liabilities normally credit balances
+    else if(c.isEquity && balance!==0) eq.push([name,-balance]);  // equity credit balances
+  }
+  const netIncome = rev - exp; // add to equity
+  if(Math.abs(netIncome) > 1e-6){ eq.push(['กำไรสุทธิระหว่างงวด', netIncome]); }
+
+  // Render tables
+  function paintTable(id, rows){
+    const tb=document.querySelector(`#${id} tbody`); if(!tb) return; tb.innerHTML='';
+    let sum=0; rows.forEach(([n,val])=>{ const tr=document.createElement('tr'); tr.innerHTML=`<td>${n}</td><td class='text-end'>${fmt(val)}</td>`; tb.appendChild(tr); sum+=val; });
+    const sid = id==='tblAssets'?'sumAssets':'sumLiabEq';
+    const el=document.getElementById(sid); if(el) el.textContent=fmt(sum);
+    return sum;
+  }
+  const sumA = paintTable('tblAssets', assets);
+  const sumLE = paintTable('tblLiabEq', liab.concat(eq));
+  const chk=document.getElementById('bsCheck'); if(chk) chk.textContent = fmt(sumA - sumLE);
+}
+
+function showSection(which){
+  const ids=['general','balance','pl','t','pawn'];
+  ids.forEach(id=>{ const el=document.getElementById(`section-${id}`); if(el) el.style.display = (id===which?'block':'none'); });
+  document.querySelectorAll('.menu-btn').forEach(btn=>{
+    btn.classList.toggle('btn-primary', btn.dataset.section===which);
+    btn.classList.toggle('btn-outline-primary', btn.dataset.section!==which);
+  });
+  // บันทึกสถานะเมนู + อัปเดตแฮชบน URL (ไม่รีเฟรชหน้า)
+  try{ if(window.history && window.location){ history.replaceState(null,'',`#${which}`);} }catch{}
+  if(typeof setMeta==='function'){ setMeta('lastSection', which).catch(()=>{}); }
+  // เลื่อนขึ้นด้านบนเล็กน้อยเพื่อให้เห็นหัวข้อชัด
+  try{ window.scrollTo({top:0,behavior:'smooth'});}catch{}
+}`); if(el) el.style.display = (id===which?'block':'none'); });
+  document.querySelectorAll('.menu-btn').forEach(btn=>{
+    btn.classList.toggle('btn-primary', btn.dataset.section===which);
+    btn.classList.toggle('btn-outline-primary', btn.dataset.section!==which);
+  });
+}`); if(el) el.style.display = (id===which?'block':'none'); });
+  document.querySelectorAll('.menu-btn').forEach(btn=>{
+    btn.classList.toggle('btn-primary', btn.dataset.section===which);
+    btn.classList.toggle('btn-outline-primary', btn.dataset.section!==which);
+  });
+}
+</td>
+      <td>${r.memo||''}</td>
+      <td>${r.debitAcc||''}</td>
+      <td class="text-end">${fmt(r.debit||0)}</td>
+      <td>${r.creditAcc||''}</td>
+      <td class="text-end">${fmt(r.credit||0)}</td>`;
+    sumD += Number(r.debit||0);
+    sumC += Number(r.credit||0);
+    tb.appendChild(tr);
+  });
+  document.getElementById('sumDebit').textContent = fmt(sumD);
+  document.getElementById('sumCredit').textContent = fmt(sumC);
+  document.getElementById('chkBalance').textContent = fmt(sumD - sumC);
+}
+
+// ===== Actions =====
+let modal, actionTicket;
+function openAction(content, onSubmit){
+  document.getElementById('actionBody').innerHTML = content;
+  document.getElementById('btnActionSubmit').onclick = onSubmit;
+  modal = new bootstrap.Modal('#modalAction');
+  modal.show();
+}
+
+async function handleCalc(t){
+  const days = Math.max(0, diffDays(t.startDate, todayStr()));
+  const monthly = Number(t.rate);
+  const dailyRate = monthly/30/100;
+  const interest = Number(t.principal)*dailyRate*days;
+  openAction(`
+    <div class="mb-2">สัญญา #${t.id} – ${t.customer} (${t.item})</div>
+    <div class="row g-2">
+      <div class="col-6"><div class="badge badge-soft w-100">เงินต้น: ${fmt(t.principal)}</div></div>
+      <div class="col-6"><div class="badge badge-soft w-100">ดอก/เดือน: ${fmt(monthly)}%</div></div>
+    </div>
+    <div class="mt-3">
+      <div>วันที่รับจำนำ: ${t.startDate}</div>
+      <div>วันนี้: ${todayStr()}</div>
+      <div>รวม ${days} วัน</div>
+      <hr>
+      <div class="h5">ดอกเบี้ยสะสม: ${fmt(interest)}</div>
+    </div>
+  `, ()=>modal.hide());
+}
+
+async function handleRedeem(t){
+  const days = Math.max(0, diffDays(t.startDate, todayStr()));
+  const dailyRate = Number(t.rate)/30/100;
+  const interest = Number(t.principal)*dailyRate*days;
+  openAction(`
+    <div class="mb-2">ไถ่ถอนสัญญา #${t.id}</div>
+    <div>ดอกเบี้ยสะสม ~ ${fmt(interest)} (ตั้งแต่ ${t.startDate} ถึง ${todayStr()})</div>
+    <div class="mt-2">จำนวนเงินที่ต้องชำระ</div>
+    <input class="form-control" id="payAmt" type="number" step="0.01" value="${(Number(t.principal)+interest).toFixed(2)}">
+  `, async ()=>{
+    const pay = Number(document.getElementById('payAmt').value||0);
+    // Ledger: เดบิต เงินสด | เครดิต ลูกหนี้เงินกู้ (เงินต้น)
+    await addLedger({date: todayStr(), memo:`ไถ่ถอนสัญญา #${t.id}`, debitAcc:'เงินสด/ธนาคาร', debit: pay, creditAcc:'', credit:0});
+    await addLedger({date: todayStr(), memo:`ตัดเงินต้น`, debitAcc:'', debit:0, creditAcc:'ลูกหนี้เงินกู้', credit:Number(t.principal)});
+    const interestPart = Math.max(0, pay - Number(t.principal));
+    if(interestPart>0){
+      await addLedger({date: todayStr(), memo:`รับดอกเบี้ย`, debitAcc:'', debit:0, creditAcc:'รายได้ดอกเบี้ยรับ', credit:interestPart});
+    }
+    await updateTicket(t.id,{status:'redeemed', redeemedAt: todayStr(), pay});
+    await renderTickets(); await renderLedger(); modal.hide();
+  });
+}
+
+async function handleForfeit(t){
+  openAction(`
+    <div>ยืนยันหลุดจำนำสัญญา #${t.id} ?</div>
+    <div class="text-muted small">จะโอนเป็นสินค้าหลุดจำนำ (ต้นทุน = เงินต้น)</div>
+  `, async ()=>{
+    // Ledger: เดบิต สินค้าหลุดจำนำ | เครดิต ลูกหนี้เงินกู้
+    await addLedger({date: todayStr(), memo:`ทรัพย์หลุดจำนำ #${t.id}`, debitAcc:'สินค้าหลุดจำนำ', debit:Number(t.principal), creditAcc:'ลูกหนี้เงินกู้', credit:Number(t.principal)});
+    await updateTicket(t.id,{status:'forfeited', forfeitedAt: todayStr(), cost:Number(t.principal)});
+    await renderTickets(); await renderLedger(); modal.hide();
+  });
+}
+
+async function handleSell(t){
+  openAction(`
+    <div class="mb-2">ขายทรัพย์หลุดจำนำ #${t.id}</div>
+    <label class="form-label">ราคาขาย (บาท)</label>
+    <input class="form-control" id="sellAmt" type="number" step="0.01" placeholder="เช่น 6500" />
+  `, async ()=>{
+    const amt = Number(document.getElementById('sellAmt').value||0);
+    if(amt<=0) return;
+    // Ledger: เดบิต เงินสด | เครดิต รายได้จากการขายทรัพย์หลุดจำนำ
+    await addLedger({date: todayStr(), memo:`ขายทรัพย์หลุดจำนำ #${t.id}`, debitAcc:'เงินสด/ธนาคาร', debit:amt, creditAcc:'รายได้จากการขายทรัพย์หลุดจำนำ', credit:amt});
+    // ตัดต้นทุนขาย: เดบิต ต้นทุนขาย | เครดิต สินค้าหลุดจำนำ
+    await addLedger({date: todayStr(), memo:`ตัดต้นทุนขาย #${t.id}`, debitAcc:'ต้นทุนขาย (ทรัพย์หลุดจำนำ)', debit:Number(t.cost||t.principal), creditAcc:'สินค้าหลุดจำนำ', credit:Number(t.cost||t.principal)});
+    await updateTicket(t.id,{status:'sold', soldAt: todayStr(), sellAmt: amt});
+    await renderTickets(); await renderLedger(); modal.hide();
+  });
+}
+
+// ===== Reminders =====
+let remindCfg = {remDays:3, lastNotified:{}};
+
+async function loadRemindCfg(){
+  const v = await getMeta('remindCfg');
+  if(v){ remindCfg = v; }
+  const rd = document.getElementById('remDays');
+  if(rd) rd.value = remindCfg.remDays ?? 3;
+  updateNotifStatus();
+}
+
+function updateNotifStatus(){
+  const s=document.getElementById('notifStatus');
+  if(!s) return;
+  const perm = (window.Notification? Notification.permission : 'unsupported');
+  let txt = 'สถานะ: ' + (perm==='granted'?'เปิดแล้ว':'ยังไม่เปิด');
+  if(perm==='denied') txt = 'สถานะ: เบราว์เซอร์ปิดกั้นการแจ้งเตือน';
+  if(perm==='unsupported') txt = 'สถานะ: เบราว์เซอร์นี้ไม่รองรับ Notification API';
+  s.textContent = txt;
+}
+
+function pushNotify(title, body){
+  if(window.Notification && Notification.permission==='granted'){
+    new Notification(title,{body});
+  } else {
+    // แสดงในแผง duePanel แทน
+    const panel=document.getElementById('duePanel');
+    const ul=document.getElementById('dueList');
+    if(panel&&ul){ panel.style.display='block'; const li=document.createElement('li'); li.textContent=`${title} – ${body}`; ul.appendChild(li);} else { alert(`${title}: ${body}`); }
+  }
+}
+
+async function checkDueReminders(){
+  const rows = await listTickets();
+  const today = todayStr();
+  const dueWithin = Number(remindCfg.remDays ?? 3);
+  const panel=document.getElementById('duePanel');
+  const ul=document.getElementById('dueList');
+  if(panel&&ul){ ul.innerHTML=''; panel.style.display='none'; }
+  for(const t of rows){
+    if(t.status!=='active') continue;
+    const daysLeft = diffDays(today, t.dueDate);
+    const key = `${today}#${t.id}`;
+    const msg = `สัญญา #${t.id} (${t.customer} – ${t.item}) จะครบกำหนด ${t.dueDate} (${daysLeft>=0?`อีก ${daysLeft} วัน`: `เกิน ${Math.abs(daysLeft)} วัน`})`;
+    const isSoon = daysLeft<=dueWithin && daysLeft>=0;
+    const isOver = daysLeft<0;
+    if(isSoon || isOver){
+      // แสดงในแผงรายการ
+      if(panel&&ul){ panel.style.display='block'; const li=document.createElement('li'); li.textContent=msg; ul.appendChild(li); }
+      // แจ้งเตือนครั้งเดียวต่อวันต่อสัญญา
+      if(!remindCfg.lastNotified) remindCfg.lastNotified={};
+      if(!remindCfg.lastNotified[key]){
+        pushNotify(isOver?'ครบกำหนดเกินเวลา':'สัญญาใกล้ครบกำหนด', msg);
+        remindCfg.lastNotified[key]=true;
+      }
+    }
+  }
+  await setMeta('remindCfg', remindCfg);
+}
+
+function startReminderTimer(){
+  checkDueReminders();
+  setInterval(checkDueReminders, 60*1000); // ตรวจทุก 1 นาที
+}
+
+// ===== Event wiring =====
+
+document.getElementById('formPawn').addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const t = {
+    customer: fd.get('customer').trim(),
+    item: fd.get('item').trim(),
+    principal: Number(fd.get('principal')),
+    rate: Number(fd.get('rate')),
+    startDate: fd.get('startDate'),
+    termDays: Number(fd.get('termDays')),
+    dueDate: addDays(fd.get('startDate'), Number(fd.get('termDays'))),
+    status: 'active'
+  };
+  const id = await addTicket(t);
+  // Ledger รับจำนำ: เดบิต ลูกหนี้เงินกู้ | เครดิต เงินสด
+  await addLedger({date: t.startDate, memo:`รับจำนำ #${id} – ${t.customer} (${t.item})`, debitAcc:'ลูกหนี้เงินกู้', debit:t.principal, creditAcc:'เงินสด/ธนาคาร', credit:t.principal});
+  e.target.reset();
+  document.querySelector('[name=startDate]').value = todayStr();
+  await renderTickets(); await renderLedger();
+});
+
+// Default date = today
+(function(){document.querySelector('[name=startDate]').value = todayStr();})();
+
+// Table actions
+ document.getElementById('tblTickets').addEventListener('click', async (e)=>{
+  const btn = e.target.closest('button'); if(!btn) return;
+  const id = Number(btn.dataset.id);
+  const act = btn.dataset.act;
+  const all = await listTickets();
+  const t = all.find(x=>x.id===id); if(!t) return;
+  actionTicket=t;
+  if(act==='calc') return handleCalc(t);
+  if(act==='redeem') return handleRedeem(t);
+  if(act==='forfeit') return handleForfeit(t);
+  if(act==='sell') return handleSell(t);
+});
+
+// Export helpers
+function download(name, content, mime='text/plain'){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([content],{type:mime}));
+  a.download=name; a.click();
+}
+
+document.getElementById('exportJSON').addEventListener('click', async ()=>{
+  const data = {tickets: await listTickets(), ledger: await listLedger()};
+  download('pawnshop_data.json', JSON.stringify(data,null,2), 'application/json');
+});
+
+document.getElementById('exportCSV').addEventListener('click', async ()=>{
+  const rows = await listTickets();
+  const header=['id','customer','item','principal','rate','startDate','dueDate','status'];
+  const lines = [header.join(',')].concat(rows.map(r=>header.map(k=>`"${(r[k]??'').toString().replaceAll('"','""')}"`).join(',')));
+  download('tickets.csv', lines.join('\n'), 'text/csv');
+});
+
+document.getElementById('exportLedger').addEventListener('click', async ()=>{
+  const rows = await listLedger();
+  const header=['date','memo','debitAcc','debit','creditAcc','credit'];
+  const lines = [header.join(',')].concat(rows.map(r=>header.map(k=>`"${(r[k]??'').toString().replaceAll('"','""')}"`).join(',')));
+  download('ledger.csv', lines.join('\n'), 'text/csv');
+});
+
+document.getElementById('wipeAll').addEventListener('click', async ()=>{
+  if(!confirm('ต้องการล้างข้อมูลทั้งหมดหรือไม่?')) return;
+  await clearAll(); await renderTickets(); await renderLedger();
+});
+
+// Boot
+openDB().then(async ()=>{
+  await loadRemindCfg();
+  renderTickets();
+  renderLedger();
+  startReminderTimer();
+});
+
+// UI events: reminder config & notifications + menu + reports
+addEventListener('click', async (e)=>{
+  if(e.target.classList && e.target.classList.contains('menu-btn')){
+    showSection(e.target.dataset.section);
+    if(e.target.dataset.section==='t') populateAccountList();
+  }
+  if(e.target.id==='saveRemCfg'){
+    const v = Number(document.getElementById('remDays').value||3);
+    remindCfg.remDays = Math.max(0, v);
+    await setMeta('remindCfg', remindCfg);
+    checkDueReminders();
+  }
+  if(e.target.id==='enableNotif'){
+    if(window.Notification){
+      Notification.requestPermission().then(()=>updateNotifStatus());
+    } else { alert('เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน'); }
+  }
+  if(e.target.id==='testNotif'){
+    pushNotify('ทดสอบแจ้งเตือน','การตั้งค่าทำงานปกติ');
+  }
+  if(e.target.id==='btnComputeBS'){
+    const d = document.getElementById('bsDate').value || null;
+    computeBalanceSheet(d);
+  }
+  if(e.target.id==='btnComputePL'){
+    const f=document.getElementById('plFrom').value||null;
+    const t=document.getElementById('plTo').value||null;
+    computePL(f,t);
+  }
+  if(e.target.id==='btnRenderT'){
+    const acc=document.getElementById('tAcc').value.trim();
+    const f=document.getElementById('tFrom').value||null;
+    const t=document.getElementById('tTo').value||null;
+    renderTAccount(acc,f,t);
+  }
+});
+
+// Default section (restore from hash/meta)
+(async function(){
+  let which = (location.hash||'').replace('#','') || 'pawn';
+  try{
+    const saved = await getMeta('lastSection');
+    if(saved) which = saved;
+  }catch{}
+  showSection(which);
+})();
+</script>
+</body>
+</html>
